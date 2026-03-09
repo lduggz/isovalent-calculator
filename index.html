@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Isovalent to CPS Budget Calculator</title>
+    <style>
+        :root {
+            --primary: #0056b3;
+            --secondary: #495057;
+            --success: #28a745;
+            --bg: #f8f9fa;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); display: flex; justify-content: center; padding: 40px 20px; }
+        .container { width: 100%; max-width: 650px; }
+        .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); margin-bottom: 25px; }
+        h2 { color: var(--primary); margin-top: 0; border-bottom: 2px solid #f1f1f1; padding-bottom: 10px; font-size: 1.2rem; text-transform: uppercase; letter-spacing: 0.5px; }
+        
+        .tier-toggle { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tier-btn { flex: 1; border: 2px solid #dee2e6; padding: 12px; cursor: pointer; border-radius: 8px; font-weight: bold; background: white; transition: 0.2s; }
+        .tier-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+        .feature-item { display: flex; align-items: center; padding: 10px; border-bottom: 1px solid #eee; }
+        .feature-item label { flex-grow: 1; margin-left: 12px; cursor: pointer; font-size: 0.95rem; }
+        .unit-tag { font-size: 0.8rem; font-weight: bold; color: var(--secondary); background: #e9ecef; padding: 3px 8px; border-radius: 12px; }
+
+        .input-group { flex: 1; margin-bottom: 15px; margin-top: 15px; }
+        label.input-label { display: block; margin-bottom: 8px; font-weight: 600; color: var(--secondary); font-size: 0.9rem; }
+        input[type="number"] { width: 100%; padding: 12px; border: 2px solid #dee2e6; border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
+        
+        .math-box { background: #f1f3f5; padding: 15px; border-radius: 8px; margin-top: 15px; font-family: monospace; font-size: 0.85rem; color: #555; }
+        .total-banner { background: var(--primary); color: white; padding: 20px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .total-banner.budget { background: var(--success); margin-top: 10px; }
+        .val { font-size: 1.6rem; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h2>1. Isovalent Calculator</h2>
+        <div class="tier-toggle">
+            <button id="btn-essentials" class="tier-btn active" onclick="setTier('Essentials')">Essentials Tier</button>
+            <button id="btn-advantage" class="tier-btn" onclick="setTier('Advantage')">Advantage Tier</button>
+        </div>
+        <div id="feature-list"></div>
+        <div class="total-banner" style="margin-top:20px; background: #495057;">
+            <span>Sum of Units:</span>
+            <span class="val" id="sum-units">0</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>2. Conversion to CPS Workloads</h2>
+        <div class="input-group">
+            <label class="input-label">Client Core Count in Scope:</label>
+            <input type="number" id="client-cores" placeholder="e.g. 1000" oninput="calculateAll()">
+        </div>
+        <div class="math-box">
+            Calculation: (Sum / 16) × Cores / 12
+        </div>
+        <div class="total-banner" style="margin-top:15px;">
+            <span>Total CPS Workloads:</span>
+            <span class="val" id="final-cps">0</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>3. License Qty & Price Entry</h2>
+        
+        <div class="input-group">
+            <label class="input-label">CPS Price per Workload (USD):</label>
+            <input type="number" id="price-per-cps" placeholder="e.g. 500" oninput="calculateAll()">
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">Service Duration (Years):</label>
+            <input type="number" id="duration-years" value="1" oninput="calculateAll()">
+        </div>
+
+        <div class="total-banner budget">
+            <span>Total Budgetary Figure:</span>
+            <span class="val" id="total-budget">$0.00</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Data from source
+    const data = {
+        "Kubernetes Networking": { Essentials: 24, Advantage: 48 },
+        "Egress Gateway": { Essentials: 8, Advantage: 8 },
+        "Encryption": { Essentials: 8, Advantage: 8 },
+        "Load Balancer for Kubernetes": { Essentials: 6, Advantage: 6 },
+        "SIEM Export": { Essentials: 4, Advantage: 4 },
+        "Multi Cluster": { Essentials: 12, Advantage: 12 },
+        "Runtime Security": { Essentials: 12, Advantage: 24 },
+        "Runtime Aware Network Policy": { Essentials: 8, Advantage: 8 }
+    };
+
+    let currentTier = 'Essentials';
+
+    function setTier(tier) {
+        currentTier = tier;
+        document.getElementById('btn-essentials').classList.toggle('active', tier === 'Essentials');
+        document.getElementById('btn-advantage').classList.toggle('active', tier === 'Advantage');
+        calculateAll();
+    }
+
+    function renderFeatures() {
+        const list = document.getElementById('feature-list');
+        for (const feature in data) {
+            const id = feature.replace(/\s+/g, '');
+            const div = document.createElement('div');
+            div.className = 'feature-item';
+            div.innerHTML = `
+                <input type="checkbox" id="${id}" onchange="calculateAll()">
+                <label for="${id}">${feature}</label>
+                <span class="unit-tag" id="tag-${id}"></span>
+            `;
+            list.appendChild(div);
+        }
+    }
+
+    function calculateAll() {
+        // Step 1: Sum Units
+        let unitSum = 0;
+        for (const feature in data) {
+            const id = feature.replace(/\s+/g, '');
+            const checkbox = document.getElementById(id);
+            const cost = data[feature][currentTier];
+            document.getElementById(`tag-${id}`).innerText = `${cost} Units`;
+            if (checkbox && checkbox.checked) unitSum += cost;
+        }
+        document.getElementById('sum-units').innerText = unitSum;
+
+        // Step 2: CPS Workloads logic
+        const clientCores = parseFloat(document.getElementById('client-cores').value) || 0;
+        const workloadCalculation = ((unitSum / 16) * clientCores) / 12;
+        const finalCPS = Math.ceil(workloadCalculation); 
+        document.getElementById('final-cps').innerText = finalCPS.toLocaleString();
+
+        // Step 3: Budget calculation
+        const pricePerCPS = parseFloat(document.getElementById('price-per-cps').value) || 0;
+        const years = parseFloat(document.getElementById('duration-years').value) || 0;
+        
+        // Final Price Calculation: (Workloads * Price) * Years
+        const annualPrice = finalCPS * pricePerCPS;
+        const totalBudget = annualPrice * years;
+        
+        document.getElementById('total-budget').innerText = '$' + totalBudget.toLocaleString(undefined, {
+            minimumFractionDigits: 2, 
+            maximumFractionDigits: 2
+        });
+    }
+
+    renderFeatures();
+    calculateAll();
+</script>
+
+</body>
+</html>
